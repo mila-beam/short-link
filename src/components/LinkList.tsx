@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  BarChart3,
   Check,
   Copy,
   ExternalLink,
@@ -14,6 +15,7 @@ import type { ShortLink } from "@/lib/types";
 interface LinkListProps {
   links: ShortLink[];
   origin: string;
+  onOpenDetail: (link: ShortLink) => void;
   onOpenQr: (link: ShortLink) => void;
   onEdit: (link: ShortLink) => void;
   onDelete: (slug: string) => Promise<void>;
@@ -31,7 +33,14 @@ function formatDate(iso: string): string {
   }
 }
 
-export function LinkList({ links, origin, onOpenQr, onEdit, onDelete }: LinkListProps) {
+export function LinkList({
+  links,
+  origin,
+  onOpenDetail,
+  onOpenQr,
+  onEdit,
+  onDelete,
+}: LinkListProps) {
   const [query, setQuery] = useState("");
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [deletingSlug, setDeletingSlug] = useState<string | null>(null);
@@ -131,6 +140,11 @@ export function LinkList({ links, origin, onOpenQr, onEdit, onDelete }: LinkList
                         {item.title}
                       </span>
                     ) : null}
+                    {item.utm && Object.keys(item.utm).length > 0 ? (
+                      <span className="rounded-md bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                        UTM
+                      </span>
+                    ) : null}
                   </div>
 
                   <p
@@ -167,6 +181,16 @@ export function LinkList({ links, origin, onOpenQr, onEdit, onDelete }: LinkList
                         Sao chép
                       </>
                     )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenDetail(item)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#0F766E]/30 bg-emerald-50/50 px-2.5 py-1.5 text-xs font-medium text-[#0F766E] hover:bg-emerald-50 transition-colors cursor-pointer"
+                    title="Xem chi tiết & thống kê lượt bấm"
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    Chi tiết
                   </button>
 
                   <button

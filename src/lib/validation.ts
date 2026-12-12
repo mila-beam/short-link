@@ -1,3 +1,5 @@
+import type { UtmParams } from "./types";
+
 const RESERVED_SLUGS = new Set([
   "api",
   "_next",
@@ -74,4 +76,66 @@ export function generateSlug(length = 6): string {
     out += RANDOM_ALPHABET[idx];
   }
   return out;
+}
+
+const UTM_KEYS: Array<[keyof UtmParams, string]> = [
+  ["source", "utm_source"],
+  ["medium", "utm_medium"],
+  ["campaign", "utm_campaign"],
+  ["term", "utm_term"],
+  ["content", "utm_content"],
+];
+
+export function cleanUtm(raw?: Partial<UtmParams>): UtmParams | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const cleaned: UtmParams = {};
+  for (const [field] of UTM_KEYS) {
+    const val = raw[field];
+    if (typeof val === "string") {
+      const trimmed = val.trim().slice(0, 100);
+      if (trimmed) {
+        cleaned[field] = trimmed;
+      }
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+}
+
+export function buildUrlWithUtm(baseUrl: string, utm?: UtmParams): string {
+  try {
+    const parsed = new URL(baseUrl);
+    for (const [, queryKey] of UTM_KEYS) {
+      parsed.searchParams.delete(queryKey);
+    }
+    const cleaned = cleanUtm(utm);
+    if (cleaned) {
+      for (const [field, queryKey] of UTM_KEYS) {
+        const val = cleaned[field];
+        if (val) {
+          parsed.searchParams.set(queryKey, val);
+        }
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return baseUrl;
+  }
+}
+
+export function stripUtmFromUrl(rawUrl: string): { baseUrl: string; utm?: UtmParams } {
+  try {
+    const parsed = new URL(rawUrl);
+    const extracted: UtmParams = {};
+    for (const [field, queryKey] of UTM_KEYS) {
+      const val = parsed.searchParams.get(queryKey);
+      if (val && val.trim()) {
+        extracted[field] = val.trim().slice(0, 100);
+      }
+      parsed.searchParams.delete(queryKey);
+    }
+    const utm = cleanUtm(extracted);
+    return { baseUrl: parsed.toString(), utm };
+  } catch {
+    return { baseUrl: rawUrl };
+  }
 }

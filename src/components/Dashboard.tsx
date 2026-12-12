@@ -9,6 +9,7 @@ import {
 import type { ShortLink } from "@/lib/types";
 import { CreateLinkForm } from "./CreateLinkForm";
 import { EditLinkModal } from "./EditLinkModal";
+import { LinkDetailModal } from "./LinkDetailModal";
 import { LinkList } from "./LinkList";
 import { LoginGate } from "./LoginGate";
 import { QrModal } from "./QrModal";
@@ -22,6 +23,7 @@ export function Dashboard() {
 
   const [qrTarget, setQrTarget] = useState<ShortLink | null>(null);
   const [editTarget, setEditTarget] = useState<ShortLink | null>(null);
+  const [detailTarget, setDetailTarget] = useState<ShortLink | null>(null);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -62,6 +64,7 @@ export function Dashboard() {
 
   const handleUpdated = (updated: ShortLink) => {
     setLinks((prev) => prev.map((l) => (l.slug === updated.slug ? updated : l)));
+    setDetailTarget((prev) => (prev && prev.slug === updated.slug ? updated : prev));
   };
 
   const handleDelete = async (slug: string) => {
@@ -182,11 +185,23 @@ export function Dashboard() {
         <LinkList
           links={links}
           origin={origin}
+          onOpenDetail={(link) => setDetailTarget(link)}
           onOpenQr={(link) => setQrTarget(link)}
           onEdit={(link) => setEditTarget(link)}
           onDelete={handleDelete}
         />
       </main>
+
+      {detailTarget ? (
+        <LinkDetailModal
+          link={detailTarget}
+          origin={origin}
+          onClose={() => setDetailTarget(null)}
+          onRefresh={handleUpdated}
+          onOpenQr={(link) => setQrTarget(link)}
+          onEdit={(link) => setEditTarget(link)}
+        />
+      ) : null}
 
       {qrTarget ? (
         <QrModal

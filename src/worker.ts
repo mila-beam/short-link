@@ -1,5 +1,12 @@
-import type { ShortLink } from "./lib/types";
-import { generateSlug, normalizeSlug, normalizeUrl } from "./lib/validation";
+import type { ClickEvent, ShortLink, UtmParams } from "./lib/types";
+import {
+  buildUrlWithUtm,
+  cleanUtm,
+  generateSlug,
+  normalizeSlug,
+  normalizeUrl,
+  stripUtmFromUrl,
+} from "./lib/validation";
 
 export interface Env {
   ASSETS: Fetcher;
@@ -93,6 +100,55 @@ async function getLinkBySlug(kv: KVNamespace, slug: string): Promise<ShortLink |
   const cleaned = slug.trim().toLowerCase();
   if (!cleaned) return null;
   return kv.get<ShortLink>(`${KV_PREFIX}${cleaned}`, "json");
+}
+
+function parseUserAgent(uaRaw: string | null): {
+  device: ClickEvent["device"];
+  browser: string;
+  os: string;
+} {
+  const ua = uaRaw || "";
+  if (!ua) {
+    return { device: "Khác", browser: "Không rõ", os: "Không rõ" };
+  }
+
+  const lower = ua.toLowerCase();
+  if (/bot|crawler|spider|slurp|facebookexternalhit|zalo|telegrambot|whatsapp/i.test(lower)) {
+    return { device: "Bot", browser: "Bot / Preview", os: "Hệ thống" };
+  }
+
+  let os = "Khác";
+  if (/iphone|ipad|ipod/.test(lower)) os = "iOS";
+  else if (/android/.test(lower)) os = "Android";
+  else if (/windows/.test(lower)) os = "Windows";
+  else if (/mac os x|macintosh/.test(lower)) os = "macOS";
+  else if (/linux/.test(lower)) os = "Linux";
+
+  let device: ClickEvent["device"] = "Desktop";
+  if (/ipad|tablet|playbook|silk|(android(?!.*mobile))/.test(lower)) {
+    device = "Tablet";
+  } else if (/mobile|iphone|ipod|android.*mobile|windows phone/.test(lower)) {
+    device = "Mobile";
+  }
+
+  let browser = "Khác";
+  if (/coc_coc_browser/.test(lower)) browser = "Cốc Cốc";
+  else if (/edg\//.test(lower)) browser = "Edge";
+  else if (/opr\/|opera/.test(lower)) browser = "Opera";
+  else if (/chrome|crios/.test(lower)) browser = "Chrome";
+  else if (/firefox|fxios/.test(lower)) browser = "Firefox";
+  else if (/safari/.test(lower)) browser = "Safari";
+
+  return { device, browser, os };
+}
+
+function extractRefererHost(referer: string | null): string {
+  if (!referer || !referer.trim()) return "Trực tiếp";
+  try {
+    return new URL(referer).hostname || "Trực tiếp";
+  } catch {
+    return referer.slice(0, 60);
+  }
 }
 
 function renderNotFoundHtml(slug: string): string {
@@ -236,9 +292,19 @@ export default {
       }
 
       if (method === "POST") {
-        let body: { url?: string; slug?: string; title?: string };
+        let body: {
+          url?: string;
+          slug?: string;
+          title?: string;
+          utm?: Partial<UtmParams>;
+        };
         try {
-          body = (await request.json()) as { url?: string; slug?: string; title?: string };
+          body = (await request.json()) as {
+            url?: string;
+            slug?: string;
+            title?: string;
+            utm?: Partial<UtmParams>;
+          };
         } catch {
           return jsonResponse({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
         }
@@ -247,6 +313,11 @@ export default {
         if (!urlCheck.ok) {
           return jsonResponse({ error: urlCheck.error }, 400);
         }
+
+        const stripped = stripUtmFromUrl(urlCheck.url);
+        const explicitUtm = cleanUtm(body.utm);
+        const mergedUtm = cleanUtm({ ...(stripped.utm ?? {}), ...(explicitUtm ?? {}) });
+        const finalUrl = buildUrlWithUtm(stripped.baseUrl, mergedUtm);
 
         let finalSlug = "";
         const rawSlug = typeof body.slug === "string" ? body.slug.trim() : "";
@@ -286,11 +357,14 @@ export default {
 
         const newLink: ShortLink = {
           slug: finalSlug,
-          url: urlCheck.url,
+          url: finalUrl,
+          baseUrl: stripped.baseUrl,
+          ...(mergedUtm ? { utm: mergedUtm } : {}),
           title: cleanTitle,
           clicks: 0,
           createdAt: new Date().toISOString(),
           lastClickedAt: null,
+          recentClicks: [],
         };
 
         await env.LINKS_KV.put(`${KV_PREFIX}${finalSlug}`, JSON.stringify(newLink));
@@ -312,28 +386,51 @@ export default {
         return jsonResponse({ error: "Thiếu đuôi liên kết." }, 400);
       }
 
+      if (method === "GET") {
+        const existing = await getLinkBySlug(env.LINKS_KV, cleanedSlug);
+        if (!existing) {
+          return jsonResponse({ error: "Không tìm thấy liên kết này." }, 404);
+        }
+        return jsonResponse({ link: existing });
+      }
+
       if (method === "PATCH") {
         const existing = await getLinkBySlug(env.LINKS_KV, cleanedSlug);
         if (!existing) {
           return jsonResponse({ error: "Không tìm thấy liên kết này." }, 404);
         }
 
-        let body: { url?: string; title?: string };
+        let body: { url?: string; title?: string; utm?: Partial<UtmParams> };
         try {
-          body = (await request.json()) as { url?: string; title?: string };
+          body = (await request.json()) as {
+            url?: string;
+            title?: string;
+            utm?: Partial<UtmParams>;
+          };
         } catch {
           return jsonResponse({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
         }
 
-        let nextUrl = existing.url;
+        let nextBaseUrl = existing.baseUrl || stripUtmFromUrl(existing.url).baseUrl;
+        let nextUtm = existing.utm;
+
         if (typeof body.url === "string") {
           const urlCheck = normalizeUrl(body.url);
           if (!urlCheck.ok) {
             return jsonResponse({ error: urlCheck.error }, 400);
           }
-          nextUrl = urlCheck.url;
+          const stripped = stripUtmFromUrl(urlCheck.url);
+          nextBaseUrl = stripped.baseUrl;
+          if (body.utm === undefined && stripped.utm) {
+            nextUtm = stripped.utm;
+          }
         }
 
+        if (body.utm !== undefined) {
+          nextUtm = cleanUtm(body.utm);
+        }
+
+        const nextUrl = buildUrlWithUtm(nextBaseUrl, nextUtm);
         const nextTitle =
           typeof body.title === "string"
             ? body.title.trim().slice(0, 120)
@@ -342,6 +439,8 @@ export default {
         const updated: ShortLink = {
           ...existing,
           url: nextUrl,
+          baseUrl: nextBaseUrl,
+          utm: nextUtm,
           title: nextTitle,
         };
 
@@ -372,10 +471,24 @@ export default {
         const link = await getLinkBySlug(env.LINKS_KV, slug);
         if (link) {
           if (method === "GET") {
+            const nowIso = new Date().toISOString();
+            const uaInfo = parseUserAgent(request.headers.get("User-Agent"));
+            const cfCountry =
+              (request as Request & { cf?: { country?: string } }).cf?.country || "Không rõ";
+            const event: ClickEvent = {
+              timestamp: nowIso,
+              referer: extractRefererHost(request.headers.get("Referer")),
+              device: uaInfo.device,
+              browser: uaInfo.browser,
+              os: uaInfo.os,
+              country: cfCountry,
+            };
+            const prevClicks = Array.isArray(link.recentClicks) ? link.recentClicks : [];
             const updated: ShortLink = {
               ...link,
               clicks: link.clicks + 1,
-              lastClickedAt: new Date().toISOString(),
+              lastClickedAt: nowIso,
+              recentClicks: [event, ...prevClicks].slice(0, 50),
             };
             await env.LINKS_KV.put(`${KV_PREFIX}${link.slug}`, JSON.stringify(updated));
           }

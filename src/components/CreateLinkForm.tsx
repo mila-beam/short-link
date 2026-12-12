@@ -1,6 +1,17 @@
-import { useState } from "react";
-import { Link2, Sparkles, Check, Copy, QrCode, ArrowRight } from "lucide-react";
-import type { ShortLink } from "@/lib/types";
+import { useMemo, useState } from "react";
+import {
+  Link2,
+  Sparkles,
+  Check,
+  Copy,
+  QrCode,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Tag,
+} from "lucide-react";
+import type { ShortLink, UtmParams } from "@/lib/types";
+import { buildUrlWithUtm, cleanUtm } from "@/lib/validation";
 
 interface CreateLinkFormProps {
   origin: string;
@@ -8,10 +19,26 @@ interface CreateLinkFormProps {
   onOpenQr: (link: ShortLink) => void;
 }
 
+const UTM_PRESETS: Array<{ label: string; source: string; medium: string }> = [
+  { label: "Facebook", source: "facebook", medium: "social" },
+  { label: "Zalo", source: "zalo", medium: "social" },
+  { label: "TikTok", source: "tiktok", medium: "video" },
+  { label: "Email", source: "newsletter", medium: "email" },
+  { label: "QR In ấn", source: "qr_code", medium: "offline" },
+];
+
 export function CreateLinkForm({ origin, onCreated, onOpenQr }: CreateLinkFormProps) {
   const [url, setUrl] = useState("");
   const [slug, setSlug] = useState("");
   const [title, setTitle] = useState("");
+
+  const [showUtm, setShowUtm] = useState(false);
+  const [utmSource, setUtmSource] = useState("");
+  const [utmMedium, setUtmMedium] = useState("");
+  const [utmCampaign, setUtmCampaign] = useState("");
+  const [utmTerm, setUtmTerm] = useState("");
+  const [utmContent, setUtmContent] = useState("");
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justCreated, setJustCreated] = useState<ShortLink | null>(null);
@@ -19,6 +46,29 @@ export function CreateLinkForm({ origin, onCreated, onOpenQr }: CreateLinkFormPr
 
   const previewHost = origin ? origin.replace(/^https?:\/\//, "") : "localhost:3000";
   const cleanPreviewSlug = slug.trim().toLowerCase() || "ngau-nhien";
+
+  const activeUtm: UtmParams | undefined = useMemo(
+    () =>
+      cleanUtm({
+        source: utmSource,
+        medium: utmMedium,
+        campaign: utmCampaign,
+        term: utmTerm,
+        content: utmContent,
+      }),
+    [utmSource, utmMedium, utmCampaign, utmTerm, utmContent]
+  );
+
+  const utmCount = activeUtm ? Object.keys(activeUtm).length : 0;
+
+  const destinationPreview = useMemo(() => {
+    const trimmed = url.trim();
+    if (!trimmed || !activeUtm) return "";
+    const withScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+    return buildUrlWithUtm(withScheme, activeUtm);
+  }, [url, activeUtm]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +79,12 @@ export function CreateLinkForm({ origin, onCreated, onOpenQr }: CreateLinkFormPr
       const res = await fetch("/api/links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url, slug, title }),
+        body: JSON.stringify({
+          url,
+          slug,
+          title,
+          ...(activeUtm ? { utm: activeUtm } : {}),
+        }),
       });
       const data = (await res.json()) as { link?: ShortLink; error?: string };
       if (!res.ok || !data.link) {
@@ -43,6 +98,11 @@ export function CreateLinkForm({ origin, onCreated, onOpenQr }: CreateLinkFormPr
       setUrl("");
       setSlug("");
       setTitle("");
+      setUtmSource("");
+      setUtmMedium("");
+      setUtmCampaign("");
+      setUtmTerm("");
+      setUtmContent("");
     } catch {
       setError("Lỗi kết nối máy chủ.");
     } finally {
@@ -67,7 +127,7 @@ export function CreateLinkForm({ origin, onCreated, onOpenQr }: CreateLinkFormPr
         <div>
           <h2 className="text-base font-semibold text-[#1C1917]">Tạo link rút gọn mới</h2>
           <p className="text-xs text-[#57534E]">
-            Dán đường dẫn dài và tùy chọn đặt đuôi dễ nhớ theo ý chị
+            Dán đường dẫn dài, tùy chọn đặt đuôi dễ nhớ và gắn thông số UTM
           </p>
         </div>
       </div>
@@ -122,6 +182,124 @@ export function CreateLinkForm({ origin, onCreated, onOpenQr }: CreateLinkFormPr
               className="w-full rounded-xl border border-[#E7E5E4] bg-[#FAF9F6] px-3.5 py-2.5 text-sm text-[#1C1917] placeholder:text-[#A8A29E] focus:border-[#0F766E] focus:bg-white focus:outline-none transition-colors"
             />
           </div>
+        </div>
+
+        {/* Collapsible UTM Parameters */}
+        <div className="rounded-xl border border-[#E7E5E4] bg-[#FAF9F6]/70 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowUtm((prev) => !prev)}
+            className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-medium text-[#44403C] hover:bg-[#F5F5F4]/80 transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Tag className="h-3.5 w-3.5 text-[#0F766E]" />
+              Thêm thông số UTM (theo dõi nguồn & chiến dịch)
+              {utmCount > 0 ? (
+                <span className="rounded-full bg-[#0F766E] px-2 py-0.5 text-[10px] font-semibold text-white">
+                  {utmCount} thông số
+                </span>
+              ) : null}
+            </span>
+            {showUtm ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+
+          {showUtm ? (
+            <div className="px-4 pb-4 pt-2 border-t border-[#E7E5E4] bg-white space-y-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-[#78716C] mr-1">Mẫu nhanh:</span>
+                {UTM_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setUtmSource(preset.source);
+                      setUtmMedium(preset.medium);
+                    }}
+                    className="rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#44403C] hover:border-[#0F766E] hover:text-[#0F766E] transition-colors cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-[#57534E] mb-1">
+                    Nguồn <span className="font-mono text-[#78716C]">(utm_source)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={utmSource}
+                    onChange={(e) => setUtmSource(e.target.value)}
+                    placeholder="facebook, zalo, email..."
+                    className="w-full rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[#57534E] mb-1">
+                    Kênh <span className="font-mono text-[#78716C]">(utm_medium)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={utmMedium}
+                    onChange={(e) => setUtmMedium(e.target.value)}
+                    placeholder="social, cpc, banner..."
+                    className="w-full rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[#57534E] mb-1">
+                    Chiến dịch <span className="font-mono text-[#78716C]">(utm_campaign)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={utmCampaign}
+                    onChange={(e) => setUtmCampaign(e.target.value)}
+                    placeholder="khai-truong-12..."
+                    className="w-full rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-[#57534E] mb-1">
+                    Từ khóa <span className="font-mono text-[#78716C]">(utm_term)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={utmTerm}
+                    onChange={(e) => setUtmTerm(e.target.value)}
+                    placeholder="Tùy chọn..."
+                    className="w-full rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-[#57534E] mb-1">
+                    Nội dung <span className="font-mono text-[#78716C]">(utm_content)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={utmContent}
+                    onChange={(e) => setUtmContent(e.target.value)}
+                    placeholder="nut-mua-ngay, bai-ghim..."
+                    className="w-full rounded-lg border border-[#E7E5E4] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917] focus:border-[#0F766E] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {destinationPreview ? (
+                <div className="rounded-lg bg-[#FAF9F6] border border-[#E7E5E4] px-3 py-2">
+                  <p className="text-[10px] font-medium text-[#78716C] mb-0.5">
+                    Link đích sau khi gắn UTM:
+                  </p>
+                  <p className="font-mono text-[11px] text-[#0F766E] break-all">
+                    {destinationPreview}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {error ? (
