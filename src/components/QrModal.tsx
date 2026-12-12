@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Download, X, Check, Copy } from "lucide-react";

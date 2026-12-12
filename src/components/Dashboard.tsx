@@ -1,16 +1,12 @@
-"use client";
-
 import { useCallback, useEffect, useState } from "react";
 import {
-  AlertTriangle,
   Database,
-  HardDrive,
   Link as LinkIcon,
   LogOut,
   MousePointerClick,
   Sparkles,
 } from "lucide-react";
-import type { ShortLink, StorageMode } from "@/lib/storage";
+import type { ShortLink } from "@/lib/types";
 import { CreateLinkForm } from "./CreateLinkForm";
 import { EditLinkModal } from "./EditLinkModal";
 import { LinkList } from "./LinkList";
@@ -21,7 +17,6 @@ export function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
   const [authenticated, setAuthenticated] = useState(true);
-  const [storageMode, setStorageMode] = useState<StorageMode>("local-json");
   const [links, setLinks] = useState<ShortLink[]>([]);
   const [origin, setOrigin] = useState("http://localhost:3000");
 
@@ -36,21 +31,18 @@ export function Dashboard() {
     setLoading(true);
     try {
       const statusRes = await fetch("/api/auth/status", { cache: "no-store" });
-      const statusData = await statusRes.json();
+      const statusData = (await statusRes.json()) as {
+        authRequired?: boolean;
+        authenticated?: boolean;
+      };
       setAuthRequired(Boolean(statusData.authRequired));
       setAuthenticated(Boolean(statusData.authenticated));
-      if (statusData.storageMode) {
-        setStorageMode(statusData.storageMode);
-      }
 
       if (statusData.authenticated) {
         const linksRes = await fetch("/api/links", { cache: "no-store" });
         if (linksRes.ok) {
-          const linksData = await linksRes.json();
+          const linksData = (await linksRes.json()) as { links?: ShortLink[] };
           setLinks(linksData.links ?? []);
-          if (linksData.storageMode) {
-            setStorageMode(linksData.storageMode);
-          }
         }
       }
     } catch (err) {
@@ -124,22 +116,10 @@ export function Dashboard() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {storageMode === "upstash-redis" ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-800">
-                <Database className="h-3.5 w-3.5" />
-                Cloud (Upstash Redis)
-              </span>
-            ) : storageMode === "memory-warning" ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-xs font-medium text-amber-800">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Bộ nhớ tạm (chưa gắn Redis)
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F4] border border-[#E7E5E4] px-3 py-1 text-xs font-medium text-[#57534E]">
-                <HardDrive className="h-3.5 w-3.5" />
-                Lưu trên máy (Local)
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-800">
+              <Database className="h-3.5 w-3.5" />
+              Cloudflare KV
+            </span>
 
             {authRequired ? (
               <button
@@ -156,17 +136,6 @@ export function Dashboard() {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {storageMode === "memory-warning" ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5">
-            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold">Đang chạy trên Vercel nhưng chưa kết nối Upstash Redis</p>
-              <p className="mt-0.5 text-amber-800">
-                Dữ liệu hiện chỉ lưu tạm trong bộ nhớ và sẽ mất khi server khởi động lại. Chị hãy vào tab <strong>Storage</strong> trên Vercel để gắn <strong>Upstash Redis (miễn phí)</strong> nhé.
-              </p>
-            </div>
-          </div>
-        ) : null}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="rounded-2xl bg-white border border-[#E7E5E4] p-4 flex items-center gap-3.5">

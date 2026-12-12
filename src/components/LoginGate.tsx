@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { Lock, ArrowRight } from "lucide-react";
 
@@ -22,7 +20,7 @@ export function LoginGate({ onSuccess }: LoginGateProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         setError(data.error || "Mật khẩu không đúng.");
         return;

@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "short-link",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-02-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "kv_namespaces": [
+    {
+      "binding": "LINKS_KV",
+      "id": "508b0f04823c4c35bfc6e09f0b6a7567"
+    }
+  ]
+}

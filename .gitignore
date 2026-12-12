@@ -1,21 +1,18 @@
 # Dependencies
 node_modules/
 
-# Next.js build output
-.next/
-out/
+# Build & Wrangler outputs
+dist/
+.wrangler/
 
-# Local environment files
+# Local secrets & environment files
+.dev.vars
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 
-# Local link storage
-data/
-
 # OS & logs
 .DS_Store
 *.log
-next-env.d.ts

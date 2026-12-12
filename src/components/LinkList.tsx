@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import {
   Check,
@@ -11,7 +9,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import type { ShortLink } from "@/lib/storage";
+import type { ShortLink } from "@/lib/types";
 
 interface LinkListProps {
   links: ShortLink[];

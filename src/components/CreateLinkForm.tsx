@@ -1,8 +1,6 @@
-"use client";
-
 import { useState } from "react";
 import { Link2, Sparkles, Check, Copy, QrCode, ArrowRight } from "lucide-react";
-import type { ShortLink } from "@/lib/storage";
+import type { ShortLink } from "@/lib/types";
 
 interface CreateLinkFormProps {
   origin: string;
@@ -33,8 +31,8 @@ export function CreateLinkForm({ origin, onCreated, onOpenQr }: CreateLinkFormPr
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, slug, title }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      const data = (await res.json()) as { link?: ShortLink; error?: string };
+      if (!res.ok || !data.link) {
         setError(data.error || "Không thể tạo liên kết.");
         return;
       }

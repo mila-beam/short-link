@@ -1,8 +1,6 @@
-"use client";
-
 import { useState } from "react";
 import { X, Save } from "lucide-react";
-import type { ShortLink } from "@/lib/storage";
+import type { ShortLink } from "@/lib/types";
 
 interface EditLinkModalProps {
   link: ShortLink;
@@ -27,8 +25,8 @@ export function EditLinkModal({ link, onClose, onUpdated }: EditLinkModalProps) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, title }),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      const data = (await res.json()) as { link?: ShortLink; error?: string };
+      if (!res.ok || !data.link) {
         setError(data.error || "Không thể cập nhật liên kết.");
         return;
       }
